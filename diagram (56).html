@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CYBER DIAGRAM | RAILWAY SCHEDULER</title>
+  <style>
+    :root {
+      --bg: #05070a;
+      --panel-bg: rgba(15, 20, 30, 0.7);
+      --accent: #e8c070;
+      --accent-glow: rgba(232, 192, 112, 0.2);
+      --border: rgba(255, 255, 255, 0.08);
+      --text-main: #e0e6ed;
+      --text-dim: #94a3b8;
+      --font-sans: system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(circle at 10% 10%, rgba(232, 192, 112, 0.03) 0%, transparent 40%),
+        radial-gradient(circle at 90% 90%, rgba(139, 92, 246, 0.03) 0%, transparent 40%);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Drop Zone (Initial State) */
+    #dropOverlay {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.4s, visibility 0.4s;
+    }
+    #dropOverlay.hidden { opacity: 0; visibility: hidden; }
+
+    .drop-box {
+      width: 480px;
+      padding: 60px;
+      border: 1px dashed var(--border);
+      border-radius: 24px;
+      text-align: center;
+      background: rgba(255,255,255,0.02);
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .drop-box:hover, .drop-box.active {
+      border-color: var(--accent);
+      background: rgba(232, 192, 112, 0.05);
+      box-shadow: 0 0 30px var(--accent-glow);
+      transform: scale(1.02);
+    }
+    .drop-icon { font-size: 48px; margin-bottom: 24px; opacity: 0.5; }
+    .drop-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; letter-spacing: 0.05em; }
+    .drop-sub { color: var(--text-dim); font-size: 14px; line-height: 1.6; }
+    .sample-btn {
+      margin-top: 32px;
+      font-size: 13px;
+      color: var(--accent);
+      cursor: pointer;
+      font-family: var(--font-mono);
+      opacity: 0.7;
+      transition: opacity 0.2s;
+    }
+    .sample-btn:hover { opacity: 1; text-decoration: underline; }
+
+    /* Header */
+    header {
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(15px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+    }
+    .route-info { display: flex; flex-direction: column; }
+    #routeTitle { font-size: 16px; font-weight: 600; letter-spacing: 0.05em; color: var(--accent); }
+    #routeStats { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+
+    .header-actions { display: flex; gap: 12px; }
+    button {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+    button:hover { background: rgba(255,255,255,0.1); border-color: var(--accent); color: var(--accent); }
+    button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+
+    /* Layout */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      background: rgba(10, 15, 20, 0.5);
+      padding: 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .ctrl-group { display: flex; flex-direction: column; gap: 12px; }
+    .label-row { display: flex; justify-content: space-between; align-items: center; }
+    .ctrl-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); font-weight: 600; }
+    .ctrl-val { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+
+    input[type=range] {
+      -webkit-appearance: none; width: 100%; height: 4px;
+      background: rgba(255,255,255,0.1); border-radius: 2px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px;
+      background: var(--accent); border-radius: 50%; cursor: pointer;
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    textarea {
+      width: 100%; height: 280px;
+      background: rgba(0,0,0,0.3); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; color: var(--text-main);
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.5; resize: none;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+
+    .filter-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      padding: 4px 10px; border-radius: 4px; font-size: 11px;
+      border: 1px solid var(--border); background: transparent;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+    .chip input[type="checkbox"]:checked + span { color: var(--accent); }
+
+    /* Diagram Area */
+    .diagram-container {
+      position: relative;
+      overflow: auto;
+      background: #000;
+      flex: 1;
+      display: flex;
+    }
+    .sticky-stations {
+      position: sticky;
+      left: 0;
+      z-index: 100;
+      background: #05070a;
+      border-right: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    #dg {
+      background: #000;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    /* SVG Styles */
+    .station-line {
+      stroke: rgba(255, 255, 255, 0.06);
+      stroke-width: 1;
+    }
+    .station-label {
+      fill: rgba(255, 255, 255, 0.9);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      font-weight: 600;
+      text-anchor: end;
+      dominant-baseline: middle;
+    }
+    .station-km {
+      fill: var(--accent);
+      opacity: 0.6;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-anchor: end;
+      dominant-baseline: hanging;
+    }
+    .time-line {
+      stroke: rgba(255, 255, 255, 0.05);
+      stroke-width: 1;
+    }
+    .time-line.hour {
+      stroke: rgba(255, 255, 255, 0.2);
+    }
+    .time-label {
+      fill: rgba(255, 255, 255, 0.5);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      text-anchor: middle;
+      dominant-baseline: hanging;
+    }
+    .time-label.hour {
+      fill: var(--accent);
+      font-weight: 600;
+    }
+    .train-group {
+      cursor: pointer;
+    }
+    .train-line {
+      fill: none;
+      stroke-width: 2;
+      transition: stroke-width 0.15s, filter 0.15s;
+    }
+    .train-group:hover .train-line {
+      stroke-width: 4;
+      filter: drop-shadow(0 0 4px var(--train-color, var(--accent)));
+    }
+    .stop-point {
+      transition: r 0.15s;
+    }
+    .stop-point:hover {
+      r: 6;
+    }
+    #timeCursor {
+      stroke: var(--accent);
+      stroke-width: 1;
+      filter: drop-shadow(0 0 2px var(--accent-glow));
+      pointer-events: none;
+    }
+    #timeCursorText {
+      fill: var(--accent);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 14px;
+      text-anchor: middle;
+      pointer-events: none;
+    }
+
+    #tooltip {
+      position: fixed; background: var(--panel-bg); border: 1px solid var(--accent);
+      padding: 10px 14px; font-size: 12px; border-radius: 8px;
+      backdrop-filter: blur(10px); pointer-events: none; display: none;
+      z-index: 300; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      line-height: 1.6; color: var(--text-main);
+    }
+    .tt-header { font-weight: 600; color: var(--accent); margin-bottom: 4px; font-family: var(--font-mono); }
+
+    /* Legend */
+    .legend-panel {
+      position: fixed; bottom: 20px; left: 340px; right: 20px;
+      background: var(--panel-bg); backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 16px;
+      max-height: 80px; overflow-y: auto; z-index: 50;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-dim); }
+    .legend-line { width: 24px; height: 2px; border-radius: 1px; }
+
+    /* Utilities */
+    .hint { font-size: 10px; color: var(--text-dim); margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+<div id="dropOverlay">
+  <div class="drop-box" id="dropBox">
+    <div class="drop-icon">📊</div>
+    <div class="drop-title">TRAIN DIAGRAM PROCESSOR</div>
+    <div class="drop-sub">
+      JSONファイルをドロップ、またはクリックして選択。<br>
+      キロ程データに基づいた正確なダイアグラムを生成します。
+    </div>
+    <div class="sample-btn" id="loadSampleBtn">▸ サンプルデータ（千葉─東京─逗子）で試す</div>
+  </div>
+  <input type="file" id="fileInput" accept=".json" style="display:none">
+</div>
+
+<header>
+  <div class="route-info">
+    <div id="routeTitle">NO DATA LOADED</div>
+    <div id="routeStats">Waiting for input...</div>
+  </div>
+  <div class="header-actions">
+    <button id="exportBtn"><span>📸</span> Export PNG</button>
+    <button id="resetBtn"><span>↩</span> Change File</button>
+  </div>
+</header>
+
+<main>
+  <aside class="sidebar">
+    <div class="ctrl-group">
+      <div class="label-row">
+        <span class="ctrl-label">Horizontal Scale (Min)</span>
+        <span class="ctrl-val" id="scaleXVal">10px</span>
+      </div>
+      <input type="range" id="scaleX" min="2" max="30" value="10">
+    </div>
+
+    <div class="ctrl-group">
+      <div class="label-row">
+        <span class="ctrl-label">Vertical Scale (Km)</span>
+        <span class="ctrl-val" id="scaleYVal">20px</span>
+      </div>
+      <input type="range" id="scaleY" min="2" max="100" value="20">
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">Station Distance (KM)</span>
+      <textarea id="kmInput" placeholder="駅名,キロ程">東京,73.3
+新日本橋,74.5
+馬喰町,75.6
+錦糸町,78.1
+新小岩,83.3
+市川,88.7
+船橋,96.5
+津田沼,100.0
+稲毛,109.2
+千葉,112.5
+成田空港,152.5</textarea>
+      <p class="hint">1行に「駅名,キロ程」を入力してください。</p>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">Direction Filter</span>
+      <div class="filter-group">
+        <label class="chip active" id="dirUpLabel"><input type="checkbox" id="dirUp" checked style="display:none"> <span>上り (Up)</span></label>
+        <label class="chip active" id="dirDownLabel"><input type="checkbox" id="dirDown" checked style="display:none"> <span>下り (Down)</span></label>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">Train Type Filter</span>
+      <div id="typeFilters" class="filter-group"></div>
+    </div>
+
+    <div id="missingWarn" class="ctrl-group" style="display:none; color:var(--error); border:1px solid var(--error); padding:10px; border-radius:8px; background:rgba(239, 68, 68, 0.05);">
+      <span class="ctrl-label" style="color:var(--error);">⚠️ キロ程未設定の駅</span>
+      <p id="missingList" style="font-size:11px; margin-top:8px; line-height:1.6;"></p>
+    </div>
+  </aside>
+
+  <section class="diagram-container" id="dgContainer">
+    <svg id="dgLabels" class="sticky-stations"></svg>
+    <svg id="dg">
+      <g id="gridGroup"></g>
+      <g id="trainsGroup"></g>
+      <g id="overlayGroup">
+        <line id="timeCursor" x1="0" y1="0" x2="0" y2="0" style="display: none;"></line>
+        <text id="timeCursorText" x="0" y="0" style="display: none;"></text>
+      </g>
+    </svg>
+  </section>
+</main>
+
+<div id="tooltip"></div>
+<div class="legend-panel" id="legendPanel" style="display:none"></div>
+
+<script>
+  const PAD_L = 120, PAD_R = 60, PAD_T = 40, PAD_B = 60;
+  const PAD_INNER_L = 40; 
+  const AUTO_COLORS = ["#e8c070", "#74b9e8", "#7bed9f", "#c9a0f5", "#ff9f7f", "#ff6b9d", "#a8edea", "#f0b27a"];
+  
+  let data = null;
+  let kmMap = new Map();
+  let stationsInOrder = [];
+  let minTime = 0, maxTime = 0, minKm = 0, maxKm = 0;
+  let scaleX = 10, scaleY = 20;
+  let hiddenTypes = new Set();
+
+  const tx = (m) => PAD_INNER_L + (m - minTime) * scaleX;
+  const getTimeFromX = (x) => minTime + (x - PAD_INNER_L) / scaleX;
+  const ty = (km) => PAD_T + (km - minKm) * scaleY;
+
+  const parseTime = t => {
+    if (!t) return null;
+    const parts = t.split(':');
+    if (parts.length !== 2) return null;
+    const h = parseInt(parts[0], 10), m = parseInt(parts[1], 10);
+    return isNaN(h) || isNaN(m) ? null : h * 60 + m;
+  };
+  const fmtTime = min => String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');
+
+  const dropOverlay = document.getElementById('dropOverlay');
+  const fileInput = document.getElementById('fileInput');
+  const kmInput = document.getElementById('kmInput');
+  const svg = document.getElementById('dg');
+  const lsvg = document.getElementById('dgLabels');
+  const gridGroup = document.getElementById('gridGroup');
+  const trainsGroup = document.getElementById('trainsGroup');
+  const timeCursor = document.getElementById('timeCursor');
+  const timeCursorText = document.getElementById('timeCursorText');
+  const tooltip = document.getElementById('tooltip');
+  const container = document.getElementById('dgContainer');
+
+  const normalizeSta = (s) => (s || "").replace(/[\s　]/g, '').replace(/駅$/, '');
+  const dirUp = document.getElementById('dirUp'), dirDown = document.getElementById('dirDown');
+
+  const updateDirUI = (el, label) => {
+    el.checked ? label.classList.add('active') : label.classList.remove('active');
+    draw();
+  };
+  dirUp.onchange = () => updateDirUI(dirUp, document.getElementById('dirUpLabel'));
+  dirDown.onchange = () => updateDirUI(dirDown, document.getElementById('dirDownLabel'));
+
+  const dropBox = document.getElementById('dropBox');
+  dropBox.onclick = () => fileInput.click();
+  dropBox.ondragover = (e) => { e.preventDefault(); dropBox.classList.add('active'); };
+  dropBox.ondragleave = () => { dropBox.classList.remove('active'); };
+  dropBox.ondrop = (e) => {
+    e.preventDefault();
+    dropBox.classList.remove('active');
+    if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+  };
+  fileInput.onchange = (e) => e.target.files[0] && readFile(e.target.files[0]);
+  kmInput.oninput = () => { updateKmMap(); draw(); };
+  document.getElementById('scaleX').oninput = (e) => { scaleX = +e.target.value; document.getElementById('scaleXVal').textContent = scaleX + 'px'; draw(); };
+  document.getElementById('scaleY').oninput = (e) => { scaleY = +e.target.value; document.getElementById('scaleYVal').textContent = scaleY + 'px'; draw(); };
+  
+  document.getElementById('resetBtn').onclick = () => {
+    data = null;
+    dropOverlay.classList.remove('hidden');
+    document.getElementById('legendPanel').style.display = 'none';
+  };
+
+  const NS = "http://www.w3.org/2000/svg";
+  const createSVGEl = (tag, attrs = {}) => {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, v);
+    }
+    return el;
+  };
+
+  document.getElementById('exportBtn').onclick = () => {
+    const totalMin = maxTime - minTime;
+    const totalKm = maxKm - minKm;
+    const W = totalMin * scaleX + PAD_INNER_L + PAD_R;
+    const H = totalKm * scaleY + PAD_T + PAD_B;
+
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = W + PAD_L;
+    exportCanvas.height = H;
+    const ctx = exportCanvas.getContext('2d');
+
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W + PAD_L, H);
+
+    const styleText = Array.from(document.styleSheets)
+      .map(sheet => {
+        try {
+          return Array.from(sheet.cssRules).map(rule => rule.cssText).join('\n');
+        } catch (e) {
+          return '';
+        }
+      })
+      .join('\n');
+
+    // クローンを作成してシリアライズ時に邪魔なものを除外
+    const lsvgClone = lsvg.cloneNode(true);
+    const svgClone = svg.cloneNode(true);
+    
+    // エクスポート画像にインタラクティブレイヤー（十字線）が含まれないようにする
+    const cloneOverlay = svgClone.querySelector('#overlayGroup');
+    if (cloneOverlay) cloneOverlay.remove();
+
+    const serializedLsvg = new XMLSerializer().serializeToString(lsvgClone);
+    const serializedSvg = new XMLSerializer().serializeToString(svgClone);
+
+    const buildSVGString = (svgElString, styleContent) => {
+      const styleTag = `<style>${styleContent}</style>`;
+      return svgElString.replace(/(<svg[^>]*>)/, `$1${styleTag}`);
+    };
+
+    const lsvgString = buildSVGString(serializedLsvg, styleText);
+    const svgString = buildSVGString(serializedSvg, styleText);
+
+    const imgL = new Image();
+    const imgR = new Image();
+
+    let loaded = 0;
+    const checkAndDownload = () => {
+      loaded++;
+      if (loaded === 2) {
+        ctx.drawImage(imgL, 0, 0);
+        ctx.drawImage(imgR, PAD_L, 0);
+        
+        const link = document.createElement('a');
+        link.download = `diagram_${new Date().getTime()}.png`;
+        link.href = exportCanvas.toDataURL('image/png');
+        link.click();
+      }
+    };
+
+    imgL.onload = checkAndDownload;
+    imgR.onload = checkAndDownload;
+
+    imgL.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(lsvgString);
+    imgR.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
+  };
+
+  svg.addEventListener('mousemove', (e) => {
+    const rect = svg.getBoundingClientRect();
+    const scaleXRatio = svg.getAttribute('width') / rect.width;
+    const mouseX = (e.clientX - rect.left) * scaleXRatio;
+    
+    if (mouseX < PAD_INNER_L || mouseX > svg.getAttribute('width') - PAD_R) {
+      hideCursor();
+      return;
+    }
+    
+    showCursor(mouseX);
+  });
+
+  svg.addEventListener('mouseleave', () => {
+    hideCursor();
+  });
+
+  function showCursor(x) {
+    const H = svg.getAttribute('height');
+    timeCursor.setAttribute('x1', x);
+    timeCursor.setAttribute('y1', PAD_T);
+    timeCursor.setAttribute('x2', x);
+    timeCursor.setAttribute('y2', H - PAD_B);
+    timeCursor.style.display = 'block';
+
+    const min = getTimeFromX(x);
+    const timeStr = fmtTime(Math.round(min));
+    
+    timeCursorText.setAttribute('x', x);
+    timeCursorText.setAttribute('y', PAD_T - 10);
+    timeCursorText.textContent = timeStr;
+    timeCursorText.style.display = 'block';
+  }
+
+  function hideCursor() {
+    timeCursor.style.display = 'none';
+    timeCursorText.style.display = 'none';
+  }
+
+  function updateKmMap() {
+    kmMap.clear(); stationsInOrder = [];
+    kmInput.value.split('\n').forEach(l => {
+      const [name, km] = l.split(',');
+      if (name && !isNaN(km)) {
+        kmMap.set(normalizeSta(name), parseFloat(km));
+        stationsInOrder.push({ name: name.trim(), km: parseFloat(km) });
+      }
+    });
+    stationsInOrder.sort((a,b) => a.km - b.km);
+    if (stationsInOrder.length > 0) {
+      minKm = stationsInOrder[0].km; maxKm = stationsInOrder[stationsInOrder.length-1].km;
+    }
+  }
+
+  function readFile(file) {
+    const r = new FileReader();
+    r.onload = e => {
+      try {
+        const json = JSON.parse(e.target.result);
+        loadData(json);
+      } catch (err) {
+        alert("JSONファイルの解析に失敗しました。ファイル形式が正しいか確認してください。\nエラー: " + err.message);
+      }
+    };
+    r.readAsText(file);
+  }
+
+  function loadData(json) {
+    data = json; updateKmMap();
+    
+    const allTimes = [];
+    data.trains.forEach(t => t.stops.forEach(s => {
+      const a = parseTime(s.arr), d = parseTime(s.dep);
+      if (a !== null) allTimes.push(a);
+      if (d !== null) allTimes.push(d);
+    }));
+    if (allTimes.length === 0) return;
+
+    const mn = Math.min(...allTimes);
+    const mx = Math.max(...allTimes);
+    
+    minTime = Math.floor(mn / 60) * 60;
+    maxTime = Math.ceil(mx / 60) * 60;
+    
+    document.getElementById('routeTitle').textContent = data.title;
+    dropOverlay.classList.add('hidden');
+    buildUI(); draw();
+  }
+
+  function buildUI() {
+    const types = [...new Set(data.trains.map(t => t.type || ''))].filter(Boolean);
+    const filterContainer = document.getElementById('typeFilters');
+    filterContainer.innerHTML = '';
+    types.forEach(t => {
+      const label = document.createElement('label');
+      label.className = 'chip active';
+      label.innerHTML = `<input type="checkbox" checked style="display:none"> <span>${t}</span>`;
+      label.onclick = () => {
+        label.classList.toggle('active');
+        label.querySelector('input').checked ? hiddenTypes.delete(t) : hiddenTypes.add(t);
+        draw();
+      };
+      filterContainer.appendChild(label);
+    });
+  }
+
+  function draw() {
+    if (!data || stationsInOrder.length === 0) return;
+    const totalMin = maxTime - minTime;
+    const totalKm = maxKm - minKm;
+    const W = totalMin * scaleX + PAD_INNER_L + PAD_R;
+    const H = totalKm * scaleY + PAD_T + PAD_B;
+
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+
+    lsvg.setAttribute('width', PAD_L);
+    lsvg.setAttribute('height', H);
+
+    gridGroup.innerHTML = '';
+    trainsGroup.innerHTML = '';
+    lsvg.innerHTML = '';
+
+    // Station Grids & Labels
+    stationsInOrder.forEach(sta => {
+      const y = ty(sta.km);
+      
+      gridGroup.appendChild(createSVGEl('line', {
+        x1: 0, y1: y, x2: W, y2: y,
+        class: 'station-line'
+      }));
+      
+      const text = createSVGEl('text', {
+        x: PAD_L - 10, y: y,
+        class: 'station-label'
+      });
+      text.textContent = sta.name;
+      lsvg.appendChild(text);
+      
+      const kmText = createSVGEl('text', {
+        x: PAD_L - 10, y: y + 10,
+        class: 'station-km'
+      });
+      kmText.textContent = sta.km.toFixed(1);
+      lsvg.appendChild(kmText);
+    });
+
+    // Time Grids
+    for (let m = minTime; m <= maxTime; m += 5) {
+      const isHour = m % 60 === 0;
+      const x = tx(m);
+      
+      gridGroup.appendChild(createSVGEl('line', {
+        x1: x, y1: PAD_T, x2: x, y2: H - PAD_B,
+        class: 'time-line' + (isHour ? ' hour' : '')
+      }));
+      
+      if (isHour || m % 15 === 0) {
+        const text = createSVGEl('text', {
+          x: x, y: H - PAD_B + 10,
+          class: 'time-label' + (isHour ? ' hour' : '')
+        });
+        text.textContent = fmtTime(m);
+        gridGroup.appendChild(text);
+      }
+    }
+
+    let ci = 0;
+    const typeColors = {};
+    const missingStations = new Set();
+
+    data.trains.forEach(train => {
+      if (hiddenTypes.has(train.type || '')) return;
+
+      const pts = [];
+      train.stops.forEach(s => {
+        const cleanSta = normalizeSta(s.sta);
+        const km = kmMap.get(cleanSta);
+        const arrMin = parseTime(s.arr), depMin = parseTime(s.dep);
+        const y = ty(km);
+
+        if (km === undefined) { missingStations.add(s.sta); return; }
+        if (arrMin !== null && isFinite(y)) pts.push({ x: tx(arrMin), y, min: arrMin, sta: s.sta, type: '着', train, km });
+        if (depMin !== null && isFinite(y)) pts.push({ x: tx(depMin), y, min: depMin, sta: s.sta, type: '発', train, km });
+      });
+
+      if (pts.length < 2) return;
+
+      const isUp = pts[0].km > pts[pts.length-1].km;
+      train.isUp = isUp;
+      if (isUp && !dirUp.checked) return;
+      if (!isUp && !dirDown.checked) return;
+
+      if (!typeColors[train.type]) typeColors[train.type] = train.color || AUTO_COLORS[ci++ % AUTO_COLORS.length];
+      const color = typeColors[train.type];
+
+      const trainG = createSVGEl('g', {
+        class: 'train-group',
+        style: `--train-color: ${color}`
+      });
+
+      let pathData = '';
+      pts.forEach((p, i) => {
+        pathData += `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`;
+      });
+
+      const path = createSVGEl('path', {
+        d: pathData,
+        class: 'train-line',
+        stroke: color
+      });
+      if (train.dash) {
+        path.setAttribute('stroke-dasharray', train.dash.join(','));
+      }
+      trainG.appendChild(path);
+
+      pts.forEach(p => {
+        const circle = createSVGEl('circle', {
+          cx: p.x, cy: p.y, r: 3,
+          class: 'stop-point',
+          fill: color
+        });
+
+        circle.addEventListener('mouseenter', (e) => {
+          tooltip.style.display = 'block';
+          tooltip.style.left = (e.clientX + 15) + 'px';
+          tooltip.style.top = (e.clientY - 15) + 'px';
+          tooltip.innerHTML = `
+            <div class="tt-header">
+              <span style="color:var(--accent)">${p.train.id}</span>
+              <span style="font-size:11px; opacity:0.8; margin-left:8px;">${p.train.type || '普通'}</span>
+            </div>
+            <div style="margin: 4px 0; font-weight:600; font-size:14px;">
+              ${p.sta} <span style="color:var(--accent)">${fmtTime(p.min)}</span> ${p.type}
+            </div>
+            <div style="font-size:11px; color:var(--text-dim); border-top:1px solid var(--border); pt:4px; margin-top:4px;">
+              ${p.train.stops[0].sta} → ${p.train.stops[p.train.stops.length-1].sta}
+              <span style="float:right">${p.train.isUp ? '上り' : '下り'}</span>
+            </div>
+          `;
+        });
+
+        circle.addEventListener('mousemove', (e) => {
+          tooltip.style.left = (e.clientX + 15) + 'px';
+          tooltip.style.top = (e.clientY - 15) + 'px';
+        });
+
+        circle.addEventListener('mouseleave', () => {
+          tooltip.style.display = 'none';
+        });
+
+        trainG.appendChild(circle);
+      });
+
+      trainsGroup.appendChild(trainG);
+    });
+
+    const warnEl = document.getElementById('missingWarn');
+    const listEl = document.getElementById('missingList');
+    if (missingStations.size > 0) {
+      warnEl.style.display = 'flex';
+      listEl.textContent = [...missingStations].join(', ');
+    } else {
+      warnEl.style.display = 'none';
+    }
+  }
+
+  // --- Initial ---
+  updateKmMap();
+
+  // Sample data loader
+  document.getElementById('loadSampleBtn').onclick = () => {
+    const SAMPLE = {"title":"千葉─東京─逗子","trains":[{"id":"422F","type":"快速","stops":[{"sta":"千葉","dep":"04:45"},{"sta":"稲毛","dep":"04:49"},{"sta":"津田沼","dep":"04:56"},{"sta":"船橋","dep":"04:59"},{"sta":"市川","dep":"05:05"},{"sta":"新小岩","dep":"05:10"},{"sta":"錦糸町","dep":"05:15"},{"sta":"馬喰町","dep":"05:19"},{"sta":"新日本橋","dep":"05:21"},{"sta":"東京","arr":"05:23"}]},{"id":"423S","type":"普通","stops":[{"sta":"東京","dep":"05:24"},{"sta":"新橋","dep":"05:27"},{"sta":"品川","dep":"05:33"},{"sta":"西大井","dep":"05:37"},{"sta":"武蔵小杉","dep":"05:43"},{"sta":"新川崎","dep":"05:46"},{"sta":"横浜","dep":"05:56"},{"sta":"保土ケ谷","dep":"05:59"},{"sta":"東戸塚","dep":"06:04"},{"sta":"戸塚","dep":"06:08"},{"sta":"大船","dep":"06:14"},{"sta":"北鎌倉","dep":"06:17"},{"sta":"鎌倉","dep":"06:20"},{"sta":"逗子","arr":"06:25"}]}]};
+    
+    kmInput.value = `東京,73.3
+新日本橋,74.5
+馬喰町,75.6
+錦糸町,78.1
+新小岩,83.3
+市川,88.7
+船橋,96.5
+津田沼,100.0
+稲毛,109.2
+千葉,112.5
+成田空港,152.5
+新橋,69.5
+品川,65.3
+西大井,61.4
+武蔵小杉,55.0
+新川崎,52.3
+横浜,44.4
+保土ケ谷,41.4
+東戸塚,37.2
+戸塚,33.0
+大船,27.4
+北鎌倉,25.1
+鎌倉,22.9
+逗子,19.0`;
+    
+    loadData(SAMPLE);
+  };
+</script>
+
+</body>
+</html>

@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JSON MULTI-PROCESSOR | STOPS FILTER</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+    :root {
+      --bg: #05070a;
+      --panel-bg: rgba(15, 20, 30, 0.7);
+      --accent: #00f2ff;
+      --accent-glow: rgba(0, 242, 255, 0.3);
+      --border: rgba(255, 255, 255, 0.1);
+      --text-main: #e0e6ed;
+      --text-dim: #94a3b8;
+      --success: #10b981;
+      --error: #ef4444;
+      --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(circle at 20% 30%, rgba(0, 242, 255, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 80% 70%, rgba(139, 92, 246, 0.05) 0%, transparent 40%);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 20px 40px;
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    .logo-text {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: linear-gradient(to right, #fff, var(--text-dim));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 24px;
+      padding: 24px 40px;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar: Settings */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      height: 100%;
+    }
+
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      backdrop-filter: blur(20px);
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.3s;
+    }
+
+    .card:hover {
+      border-color: rgba(0, 242, 255, 0.3);
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    textarea {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      resize: none;
+      line-height: 1.6;
+      transition: all 0.3s;
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 10px rgba(0, 242, 255, 0.1);
+      background: rgba(0, 0, 0, 0.4);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-top: 12px;
+      line-height: 1.5;
+    }
+
+    /* Right Side: Processor */
+    .processor-area {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #dropZone {
+      height: 200px;
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      cursor: pointer;
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      background: rgba(255, 255, 255, 0.02);
+      position: relative;
+      overflow: hidden;
+    }
+
+    #dropZone.dragover {
+      border-color: var(--accent);
+      background: rgba(0, 242, 255, 0.05);
+      transform: scale(1.01);
+      box-shadow: 0 0 30px rgba(0, 242, 255, 0.1);
+    }
+
+    .drop-icon {
+      font-size: 40px;
+      color: var(--accent);
+      opacity: 0.5;
+      transition: transform 0.3s;
+    }
+
+    #dropZone.dragover .drop-icon {
+      transform: translateY(-10px);
+      opacity: 1;
+    }
+
+    .drop-text {
+      text-align: center;
+    }
+
+    .drop-primary {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }
+
+    .drop-secondary {
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    .stats-bar {
+      display: flex;
+      gap: 24px;
+      padding: 0 8px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    .output-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .output-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 12px;
+    }
+
+    button {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+
+    button:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--bg);
+      box-shadow: 0 4px 15px var(--accent-glow);
+    }
+
+    button.primary:hover {
+      background: #00d7e3;
+      transform: translateY(-1px);
+    }
+
+    #outputPre {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 8px;
+      padding: 20px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
+    /* Notifications */
+    #notification {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      padding: 16px 24px;
+      border-radius: 12px;
+      background: var(--panel-bg);
+      border: 1px solid var(--accent);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      z-index: 100;
+    }
+
+    #notification.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .pulse {
+      animation: pulse-animation 2s infinite;
+    }
+
+    @keyframes pulse-animation {
+      0% { box-shadow: 0 0 0 0 rgba(0, 242, 255, 0.4); }
+      70% { box-shadow: 0 0 0 10px rgba(0, 242, 255, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(0, 242, 255, 0); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚙️</div>
+    <div class="logo-text">JSON Processor</div>
+  </div>
+  <div class="stats-bar">
+    <div class="stat-item">
+      <span class="stat-label">Files</span>
+      <span class="stat-value" id="statFiles">0</span>
+    </div>
+    <div class="stat-item">
+      <span class="stat-label">Trains</span>
+      <span class="stat-value" id="statTrains">0</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="sidebar">
+    <div class="card" style="flex: 1;">
+      <h2 class="card-title"><span>📍</span> Target Stations</h2>
+      <textarea id="targetStationsInput" placeholder="千葉&#10;東京&#10;逗子">千葉
+稲毛
+津田沼
+船橋
+市川
+新小岩
+錦糸町
+馬喰町
+新日本橋
+東京</textarea>
+      <p class="hint">1行に1駅入力してください。読み込まれた全てのJSONに対してこのリストでフィルタリングを行います。</p>
+    </div>
+    
+    <div class="card">
+      <h2 class="card-title"><span>💡</span> Usage</h2>
+      <p class="hint">
+        1. 左のエリアに抽出したい駅名を入力。<br>
+        2. 右のエリアにJSONファイルをドロップ（複数可）。<br>
+        3. 自動的にフィルタリングと統合が行われます。
+      </p>
+    </div>
+  </section>
+
+  <section class="processor-area">
+    <div id="dropZone">
+      <input type="file" id="fileInput" multiple style="display: none;">
+      <div class="drop-icon">📂</div>
+      <div class="drop-text">
+        <p class="drop-primary">Drop JSON files here</p>
+        <p class="drop-secondary">またはクリックしてファイルを選択（複数可）</p>
+      </div>
+    </div>
+
+    <div class="card output-card">
+      <div class="output-header">
+        <h2 class="card-title"><span>📄</span> Output Preview</h2>
+        <div class="btn-group">
+          <button id="copyBtn" disabled>
+            <span>📋</span> Copy JSON
+          </button>
+          <button id="downloadBtn" class="primary" disabled>
+            <span>💾</span> Download
+          </button>
+        </div>
+      </div>
+      <pre id="outputPre">// ここに統合された結果が表示されます...</pre>
+    </div>
+  </section>
+</main>
+
+<div id="notification">
+  <span id="notifIcon">✨</span>
+  <span id="notifMessage">Message here</span>
+</div>
+
+<script>
+  let mergedResult = { title: "Merged Data", trains: [] };
+  let processedFilesCount = 0;
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const outputPre = document.getElementById('outputPre');
+  const targetInput = document.getElementById('targetStationsInput');
+  const copyBtn = document.getElementById('copyBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const statFiles = document.getElementById('statFiles');
+  const statTrains = document.getElementById('statTrains');
+  const notification = document.getElementById('notification');
+  const notifMessage = document.getElementById('notifMessage');
+
+  // --- Handlers ---
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+
+  dropZone.addEventListener('dragleave', () => {
+    dropZone.classList.remove('dragover');
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+  });
+
+  copyBtn.addEventListener('click', () => {
+    const text = JSON.stringify(mergedResult, null, 2);
+    navigator.clipboard.writeText(text).then(() => {
+      showNotification('Success', 'クリップボードにコピーしました！');
+    });
+  });
+
+  downloadBtn.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(mergedResult, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `merged_diagram_${new Date().getTime()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showNotification('Success', 'ファイルのダウンロードを開始しました。');
+  });
+
+  // Re-process when stations change
+  targetInput.addEventListener('input', () => {
+    if (processedFilesCount > 0) {
+      // For simplicity, we'd need to keep original data to re-filter properly
+      // But usually user inputs stations first. Let's just show a hint.
+    }
+  });
+
+  // --- Core Logic ---
+
+  async function handleFiles(files) {
+    if (files.length === 0) return;
+
+    const targetStations = targetInput.value
+      .split('\n')
+      .map(s => s.trim())
+      .filter(s => s.length > 0);
+
+    if (targetStations.length === 0) {
+      showNotification('Error', '対象駅を少なくとも1つ入力してください。', true);
+      return;
+    }
+
+    // Reset merged data for a new batch drop
+    mergedResult = { title: "Merged Data", trains: [] };
+    processedFilesCount = 0;
+    
+    const filePromises = Array.from(files).map(file => {
+      if (!file.name.endsWith('.json')) return null;
+      return readFileAsJson(file);
+    }).filter(p => p !== null);
+
+    if (filePromises.length === 0) {
+      showNotification('Error', 'JSONファイルを選択してください。', true);
+      return;
+    }
+
+    try {
+      const results = await Promise.all(filePromises);
+      
+      results.forEach(json => {
+        if (!json || !json.trains || !Array.isArray(json.trains)) return;
+        
+        // Use first file title if available
+        if (processedFilesCount === 0 && json.title) {
+          mergedResult.title = json.title;
+        }
+
+        const filtered = json.trains.map(train => {
+          if (!train.stops || !Array.isArray(train.stops)) return train;
+          
+          const newStops = train.stops.filter(s => 
+            s && targetStations.includes((s.sta || "").trim())
+          );
+          
+          return { ...train, stops: newStops };
+        });
+
+        mergedResult.trains.push(...filtered);
+        processedFilesCount++;
+      });
+
+      updateUI();
+      showNotification('Success', `${processedFilesCount} 個のファイルを処理しました。`);
+
+    } catch (err) {
+      console.error(err);
+      showNotification('Error', 'ファイルの読み込み中にエラーが発生しました。', true);
+    }
+  }
+
+  function readFileAsJson(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          resolve(JSON.parse(reader.result));
+        } catch (e) {
+          reject(e);
+        }
+      };
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+  }
+
+  function updateUI() {
+    outputPre.textContent = JSON.stringify(mergedResult, null, 2);
+    statFiles.textContent = processedFilesCount;
+    statTrains.textContent = mergedResult.trains.length;
+    
+    const hasData = mergedResult.trains.length > 0;
+    copyBtn.disabled = !hasData;
+    downloadBtn.disabled = !hasData;
+    
+    if (hasData) {
+      outputPre.style.color = 'var(--text-main)';
+    }
+  }
+
+  function showNotification(type, message, isError = false) {
+    notifMessage.textContent = message;
+    const icon = document.getElementById('notifIcon');
+    icon.textContent = isError ? '❌' : '✅';
+    notification.style.borderColor = isError ? 'var(--error)' : 'var(--accent)';
+    
+    notification.classList.add('show');
+    setTimeout(() => {
+      notification.classList.remove('show');
+    }, 3000);
+  }
+</script>
+
+</body>
+</html>
